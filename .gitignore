@@ -1,0 +1,37 @@
+# Dependencies & Build outputs
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+service-account*.json
+
+# Home directory / host environment files (workspace is /home/antigravity)
+.android/
+.bash_history
+.bash_logout
+.bashrc
+.bun/
+.cache/
+.config/
+.gemini/
+.gitconfig
+.gradle/
+.local/
+.npm/
+.profile
+.ssh/
+.viminfo
+bun.lock
+upload/
+
+# Editor & OS
+.DS_Store
+Thumbs.db
+*.log

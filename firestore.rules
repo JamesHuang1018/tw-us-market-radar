@@ -1,0 +1,141 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection watchlistItems/{itemId}:
+//   ownerId: string (required, immutable, == request.auth.uid, size <= 128)
+//   market: string (required, immutable, 'TW' or 'US')
+//   symbol: string (required, immutable, regex ^[A-Z0-9.^_-]{1,12}$, size <= 12)
+//   name: string (required, size 1..80)
+//   sector: string (required, size 1..60)
+//   thesis: string (optional, size <= 500)
+//   linkedUsSymbols: list (optional, size <= 10)
+//   latestPrice: number (optional)
+//   changePercent: number (optional)
+//   currency: string (required, immutable, 'TWD' for TW or 'USD' for US)
+//   monthlyRevenueSummary: string (optional, size <= 240)
+//   lastSyncedAt: string (optional, size <= 40)
+//   createdAt: string (required, immutable, size 1..40)
+//   updatedAt: string (required, size 1..40)
+// - Collection intelDigests/{digestId} (server-owned via Firebase Admin SDK):
+//   ownerId: string (required), market: 'TW'|'US', symbol, stockName, category, signalLevel,
+//   headline, summaryPoints, riskNote, sourceName, sourceUrl, publishedAt, createdAt
+// - Collection morningBriefs/{briefId} (server-owned via Firebase Admin SDK):
+//   ownerId: string (required), briefDate, title, usSnapshot, twFocus,
+//   linkageHighlights, riskAlerts, createdAt
+//
+// Access Matrix:
+// - watchlistItems/{itemId}:
+//   get, list: authenticated owner only (resource.data.ownerId == request.auth.uid)
+//   create: authenticated owner only (request.resource.data.ownerId == request.auth.uid) + strict schema validation
+//   update: authenticated owner only + immutable [ownerId, market, symbol, currency, createdAt] + strict schema validation
+//   delete: authenticated owner only (resource.data.ownerId == request.auth.uid)
+// - intelDigests/{digestId}:
+//   get, list: authenticated owner only (resource.data.ownerId == request.auth.uid)
+//   create, update, delete: server-only (denied to client SDK)
+// - morningBriefs/{briefId}:
+//   get, list: authenticated owner only (resource.data.ownerId == request.auth.uid)
+//   create, update, delete: server-only (denied to client SDK)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isResourceOwner() {
+      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, field) {
+      return !(field in data) || data[field] is number;
+    }
+
+    function isValidWatchlistItem(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'market',
+          'symbol',
+          'name',
+          'sector',
+          'currency',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'market',
+          'symbol',
+          'name',
+          'sector',
+          'thesis',
+          'linkedUsSymbols',
+          'latestPrice',
+          'changePercent',
+          'currency',
+          'monthlyRevenueSummary',
+          'lastSyncedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && ((data.market == 'TW' && data.currency == 'TWD')
+          || (data.market == 'US' && data.currency == 'USD'))
+        && data.symbol is string
+        && data.symbol.size() >= 1
+        && data.symbol.size() <= 12
+        && data.symbol.matches('^[A-Z0-9.^_-]{1,12}$')
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.sector is string
+        && data.sector.size() >= 1
+        && data.sector.size() <= 60
+        && isOptionalString(data, 'thesis', 500)
+        && (!('linkedUsSymbols' in data)
+          || (data.linkedUsSymbols is list
+            && data.linkedUsSymbols.size() <= 10
+            && data.linkedUsSymbols.toSet().size() == data.linkedUsSymbols.size()))
+        && isOptionalNumber(data, 'latestPrice')
+        && isOptionalNumber(data, 'changePercent')
+        && isOptionalString(data, 'monthlyRevenueSummary', 240)
+        && isOptionalString(data, 'lastSyncedAt', 40)
+        && data.createdAt is string
+        && data.createdAt.size() >= 1
+        && data.createdAt.size() <= 40
+        && data.updatedAt is string
+        && data.updatedAt.size() >= 1
+        && data.updatedAt.size() <= 40;
+    }
+
+    match /watchlistItems/{itemId} {
+      allow get, list: if isResourceOwner();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidWatchlistItem(request.resource.data);
+      allow update: if isResourceOwner()
+        && areImmutableFieldsUnchanged(['ownerId', 'market', 'symbol', 'currency', 'createdAt'])
+        && isValidWatchlistItem(request.resource.data);
+      allow delete: if isResourceOwner();
+    }
+
+    match /intelDigests/{digestId} {
+      allow get, list: if isResourceOwner();
+      allow create, update, delete: if false;
+    }
+
+    match /morningBriefs/{briefId} {
+      allow get, list: if isResourceOwner();
+      allow create, update, delete: if false;
+    }
+  }
+}

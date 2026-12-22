@@ -1,0 +1,242 @@
+{
+  "entities": {
+    "WatchlistItem": {
+      "title": "Watchlist Item",
+      "description": "User-defined stock tracking entry strictly separated by TW or US market.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner",
+          "maxLength": 128
+        },
+        "market": {
+          "type": "string",
+          "description": "Market partition: TW for Taiwan stocks, US for US stocks",
+          "pattern": "^(TW|US)$"
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Normalized ticker symbol (e.g., 2330 for TW, NVDA for US)",
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9.^_-]{1,12}$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display company name",
+          "maxLength": 80
+        },
+        "sector": {
+          "type": "string",
+          "description": "User or market sector label",
+          "maxLength": 60
+        },
+        "thesis": {
+          "type": "string",
+          "description": "User tracking thesis or noise-filter focus",
+          "maxLength": 500
+        },
+        "linkedUsSymbols": {
+          "type": "array",
+          "description": "Optional US tickers linked to a TW stock for pre-market linkage briefs"
+        },
+        "latestPrice": {
+          "type": "number",
+          "description": "Last synced price"
+        },
+        "changePercent": {
+          "type": "number",
+          "description": "Last synced daily percentage change"
+        },
+        "currency": {
+          "type": "string",
+          "description": "Currency code (TWD or USD)",
+          "pattern": "^(TWD|USD)$"
+        },
+        "monthlyRevenueSummary": {
+          "type": "string",
+          "description": "Latest monthly revenue YoY/MoM digest (TW only)",
+          "maxLength": 240
+        },
+        "lastSyncedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last market quote sync",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO creation timestamp",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO last update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "market",
+        "symbol",
+        "name",
+        "sector",
+        "currency",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IntelDigest": {
+      "title": "Noise-Reduced Intelligence Digest",
+      "description": "Server-generated noise-reduced summary for TW MOPS/revenue/earnings calls or US catalysts.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner",
+          "maxLength": 128
+        },
+        "market": {
+          "type": "string",
+          "description": "Strict market partition: TW or US",
+          "pattern": "^(TW|US)$"
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Ticker symbol",
+          "maxLength": 12
+        },
+        "stockName": {
+          "type": "string",
+          "description": "Stock display name",
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "description": "Signal classification",
+          "pattern": "^(REVENUE|MOPS|EARNINGS_CALL|RISK|US_CATALYST)$"
+        },
+        "signalLevel": {
+          "type": "string",
+          "description": "Noise-filter priority level",
+          "pattern": "^(HIGH|MEDIUM|LOW)$"
+        },
+        "headline": {
+          "type": "string",
+          "description": "Concise noise-reduced headline",
+          "maxLength": 200
+        },
+        "summaryPoints": {
+          "type": "array",
+          "description": "Key distilled bullet points"
+        },
+        "riskNote": {
+          "type": "string",
+          "description": "Key risk or caveat note",
+          "maxLength": 400
+        },
+        "sourceName": {
+          "type": "string",
+          "description": "Data source label",
+          "maxLength": 100
+        },
+        "sourceUrl": {
+          "type": "string",
+          "description": "Optional source reference link",
+          "maxLength": 500
+        },
+        "publishedAt": {
+          "type": "string",
+          "description": "ISO timestamp of source event",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO creation timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "market",
+        "symbol",
+        "stockName",
+        "category",
+        "signalLevel",
+        "headline",
+        "summaryPoints",
+        "sourceName",
+        "publishedAt",
+        "createdAt"
+      ]
+    },
+    "MorningBrief": {
+      "title": "Pre-Market Linkage Brief",
+      "description": "Server-generated pre-market brief separating US overnight summary and TW watchlist focus with linkage highlights.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner",
+          "maxLength": 128
+        },
+        "briefDate": {
+          "type": "string",
+          "description": "Brief date in YYYY-MM-DD",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Brief headline",
+          "maxLength": 150
+        },
+        "usSnapshot": {
+          "type": "string",
+          "description": "Dedicated US overnight market summary",
+          "maxLength": 2000
+        },
+        "twFocus": {
+          "type": "string",
+          "description": "Dedicated TW watchlist opening focus",
+          "maxLength": 2000
+        },
+        "linkageHighlights": {
+          "type": "array",
+          "description": "Structured US-to-TW supply-chain linkage insights"
+        },
+        "riskAlerts": {
+          "type": "array",
+          "description": "Concise pre-market risk alerts"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO creation timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "briefDate",
+        "title",
+        "usSnapshot",
+        "twFocus",
+        "linkageHighlights",
+        "riskAlerts",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/watchlistItems/{itemId}": {
+      "schema": "WatchlistItem",
+      "description": "Owner-scoped TW and US watchlist items"
+    },
+    "/intelDigests/{digestId}": {
+      "schema": "IntelDigest",
+      "description": "Server-generated owner-scoped noise-reduced stock intelligence digests"
+    },
+    "/morningBriefs/{briefId}": {
+      "schema": "MorningBrief",
+      "description": "Server-generated owner-scoped pre-market US-to-TW linkage morning briefs"
+    }
+  }
+}

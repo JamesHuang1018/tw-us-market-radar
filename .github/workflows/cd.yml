@@ -1,0 +1,78 @@
+name: CD Deploy to Cloud Run
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Firestore Rules & Cloud Run
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check GCP deployment configuration
+        id: config
+        run: |
+          if [ -n "${{ vars.GCP_PROJECT_ID }}" ] && [ -n "${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}" ] && [ -n "${{ vars.GCP_SERVICE_ACCOUNT }}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping automated Cloud Run CD: configure repository variables GCP_PROJECT_ID, GCP_REGION, GCP_SERVICE_NAME, GCP_FIRESTORE_DB, GCP_WORKLOAD_IDENTITY_PROVIDER, and GCP_SERVICE_ACCOUNT to enable."
+          fi
+
+      - name: Setup Node.js 22
+        if: steps.config.outputs.enabled == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install & Build
+        if: steps.config.outputs.enabled == 'true'
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Authenticate to Google Cloud via WIF
+        if: steps.config.outputs.enabled == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        if: steps.config.outputs.enabled == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy Firestore Security Rules
+        if: steps.config.outputs.enabled == 'true'
+        run: |
+          gcloud alpha firebase security-rules release \
+            "cloud.firestore/${{ vars.GCP_FIRESTORE_DB }}" \
+            --source=firestore.rules \
+            --project="${{ vars.GCP_PROJECT_ID }}" \
+            --quiet
+
+      - name: Deploy to Cloud Run
+        if: steps.config.outputs.enabled == 'true'
+        run: |
+          gcloud run deploy "${{ vars.GCP_SERVICE_NAME || 'market-radar' }}" \
+            --source=. \
+            --region="${{ vars.GCP_REGION || 'asia-south1' }}" \
+            --project="${{ vars.GCP_PROJECT_ID }}" \
+            --allow-unauthenticated \
+            --quiet
