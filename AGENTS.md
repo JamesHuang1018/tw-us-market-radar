@@ -42,3 +42,13 @@ node --check server.js     # Express server syntax verification
 - Create feature branches (`feat/<topic>`, `fix/<topic>`) and open Pull Requests targeting `main`.
 - Ensure the `CI` GitHub Actions workflow passes before merging.
 - Any modification to `firestore.rules` MUST be reflected in `firebase-blueprint.json` and linted with `@firebase/eslint-plugin-security-rules`.
+
+## Reporting & Communication Standard
+
+- **Consolidated Final Report for Large Tasks**: For multi-step or large tasks (3+ distinct milestones such as scaffolding, testing, security audits, deployment, or CI/CD setup), do **not** send fragmented step-by-step completion updates across turns. Keep intermediate status minimal (only when blocked or awaiting explicit user confirmation) and deliver **one consolidated Work Summary Report** (`work_summary_report.md` artifact) upon completion.
+- **Required Report Sections**:
+  1. **Deliverables Table** (live URLs, repo/PR links, cloud resources, status)
+  2. **Architecture & Implemented Scope** (concise summary + diagram if helpful)
+  3. **Verification & Quality Gates** (tests, lint, typecheck, build, security audit scores)
+  4. **Open Decisions & Next Steps** (only items requiring user input)
+- **Concise Chat Follow-Up**: After creating the report artifact, point to the report and list only pending user decisions—do not repeat the entire report inline.
