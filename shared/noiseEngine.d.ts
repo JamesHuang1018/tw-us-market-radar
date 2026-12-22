@@ -1,6 +1,9 @@
 export declare const VALID_MARKETS: readonly ['TW', 'US'];
+export declare const TW_SYMBOL_REGEX: RegExp;
+export declare const US_SYMBOL_REGEX: RegExp;
 
 export declare function normalizeSymbol(rawSymbol: string, market: string): string;
+export declare function sanitizeExternalUrl(rawUrl: string): string;
 
 export declare function filterWatchlistByMarket<T extends { market?: string }>(
   items: T[],

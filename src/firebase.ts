@@ -21,13 +21,27 @@ export interface FirestoreErrorInfo {
   operationType: OperationType;
   path: string | null;
   authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: { providerId?: string | null; email?: string | null }[];
+    authenticated: boolean;
   };
+}
+
+export function reportFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): FirestoreErrorInfo {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path,
+    authInfo: {
+      authenticated: Boolean(auth.currentUser),
+    },
+  };
+  if (import.meta.env.DEV) {
+    console.error('Firestore Error:', JSON.stringify(errInfo));
+  }
+  return errInfo;
 }
 
 export function handleFirestoreError(
@@ -35,23 +49,8 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
-  const u = auth.currentUser;
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    operationType,
-    path,
-    authInfo: {
-      userId: u?.uid,
-      email: u?.email,
-      emailVerified: u?.emailVerified,
-      isAnonymous: u?.isAnonymous,
-      tenantId: u?.tenantId,
-      providerInfo:
-        u?.providerData?.map((p) => ({ providerId: p.providerId, email: p.email })) || [],
-    },
-  };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  reportFirestoreError(error, operationType, path);
+  throw new Error('資料存取權限不足或連線異常，請確認已登入後重試。');
 }
 
 export function getStandaloneUrl(): string {

@@ -29,6 +29,7 @@ service-account*.json
 .ssh/
 .viminfo
 bun.lock
+JamesHuang1018/
 upload/
 
 # Editor & OS

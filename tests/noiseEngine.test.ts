@@ -5,6 +5,7 @@ import {
   distillAnnouncementText,
   filterWatchlistByMarket,
   normalizeSymbol,
+  sanitizeExternalUrl,
 } from '../shared/noiseEngine.js';
 
 describe('TW vs US strict market separation', () => {
@@ -19,12 +20,14 @@ describe('TW vs US strict market separation', () => {
     expect(() => normalizeSymbol('^SOX', 'TW')).toThrow(/美股代號/);
   });
 
-  it('normalizes valid US tickers and rejects TW numeric codes inside US market', () => {
+  it('normalizes valid US tickers and rejects TW numeric codes or dot-segments inside US market', () => {
     expect(normalizeSymbol(' nvda ', 'US')).toBe('NVDA');
     expect(normalizeSymbol('brk.b', 'US')).toBe('BRK.B');
     expect(normalizeSymbol('^sox', 'US')).toBe('^SOX');
     expect(() => normalizeSymbol('2330', 'US')).toThrow(/台股代號/);
     expect(() => normalizeSymbol('0050.TW', 'US')).toThrow(/台股代號/);
+    expect(() => normalizeSymbol('..', 'US')).toThrow(/美股代號格式/);
+    expect(() => normalizeSymbol('A..', 'US')).toThrow(/美股代號格式/);
   });
 
   it('filters watchlist strictly by market without mixing', () => {
@@ -35,6 +38,20 @@ describe('TW vs US strict market separation', () => {
     ];
     expect(filterWatchlistByMarket(mixed, 'TW').map((x) => x.symbol)).toEqual(['2330', '2317']);
     expect(filterWatchlistByMarket(mixed, 'US').map((x) => x.symbol)).toEqual(['NVDA']);
+  });
+});
+
+describe('External URL sanitization', () => {
+  it('permits valid https and http URLs only', () => {
+    expect(sanitizeExternalUrl('https://mops.twse.com.tw/')).toBe('https://mops.twse.com.tw/');
+    expect(sanitizeExternalUrl('http://example.com/news')).toBe('http://example.com/news');
+  });
+
+  it('rejects dangerous schemes and malformed URLs', () => {
+    expect(sanitizeExternalUrl('javascript:alert(1)')).toBe('');
+    expect(sanitizeExternalUrl('data:text/html;base64,PHNjcmlwdD4=')).toBe('');
+    expect(sanitizeExternalUrl('file:///etc/passwd')).toBe('');
+    expect(sanitizeExternalUrl('not a valid url')).toBe('');
   });
 });
 
@@ -52,10 +69,12 @@ describe('Noise-reduction classification and distillation', () => {
       stockName: '台積電',
       market: 'TW',
       sourceName: 'MOPS',
+      sourceUrl: 'javascript:alert(1)',
     });
     expect(digest.category).toBe('REVENUE');
     expect(digest.signalLevel).toBe('HIGH');
     expect(digest.summaryPoints[0]).toContain('關鍵數據');
+    expect(digest.sourceUrl).toBe('');
   });
 
   it('classifies negative guidance as high-signal RISK', () => {
@@ -66,7 +85,7 @@ describe('Noise-reduction classification and distillation', () => {
 });
 
 describe('Pre-market US-to-TW linkage brief generation', () => {
-  it('separates US overnight snapshot and TW focus while resolving custom linkages', () => {
+  it('separates US overnight snapshot and TW focus while ignoring malformed linkedUsSymbols', () => {
     const brief = buildPreMarketBrief({
       usWatchlist: [
         { symbol: 'NVDA', name: 'NVIDIA', market: 'US', latestPrice: 148.6, changePercent: 2.8 },
@@ -78,7 +97,7 @@ describe('Pre-market US-to-TW linkage brief generation', () => {
           market: 'TW',
           sector: 'AI 伺服器',
           thesis: '追蹤 GB200 出貨',
-          linkedUsSymbols: ['NVDA'],
+          linkedUsSymbols: ['NVDA', null as unknown as string, { bad: true } as unknown as string, '..'],
           monthlyRevenueSummary: '11月營收年增 +18%',
         },
       ],
@@ -90,6 +109,7 @@ describe('Pre-market US-to-TW linkage brief generation', () => {
     expect(brief.usSnapshot).toContain('NVDA');
     expect(brief.usSnapshot).not.toContain('2317');
     expect(brief.twFocus).toContain('2317');
+    expect(brief.linkageHighlights).toHaveLength(1);
     expect(brief.linkageHighlights[0]).toContain('NVDA');
     expect(brief.linkageHighlights[0]).toContain('2317 鴻海');
   });

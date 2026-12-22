@@ -17,9 +17,8 @@
         },
         "symbol": {
           "type": "string",
-          "description": "Normalized ticker symbol (e.g., 2330 for TW, NVDA for US)",
-          "maxLength": 12,
-          "pattern": "^[A-Z0-9.^_-]{1,12}$"
+          "description": "Normalized market-specific ticker symbol (TW: ^[0-9]{4,6}[A-Z]{0,2}$, US: ^(\\^[A-Z]{1,10}|[A-Z][A-Z0-9]{0,6}([.-][A-Z0-9]{1,4})?)$)",
+          "maxLength": 12
         },
         "name": {
           "type": "string",
@@ -38,15 +37,25 @@
         },
         "linkedUsSymbols": {
           "type": "array",
-          "description": "Optional US tickers linked to a TW stock for pre-market linkage briefs"
+          "description": "Optional US tickers linked to a TW stock for pre-market linkage briefs (TW only)",
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "maxLength": 12,
+            "pattern": "^(\\^[A-Z]{1,10}|[A-Z][A-Z0-9]{0,6}([.-][A-Z0-9]{1,4})?)$"
+          }
         },
         "latestPrice": {
           "type": "number",
-          "description": "Last synced price"
+          "description": "Last synced price (0 to 10,000,000)",
+          "minimum": 0,
+          "maximum": 10000000
         },
         "changePercent": {
           "type": "number",
-          "description": "Last synced daily percentage change"
+          "description": "Last synced daily percentage change (-100 to 10,000)",
+          "minimum": -100,
+          "maximum": 10000
         },
         "currency": {
           "type": "string",
@@ -60,7 +69,7 @@
         },
         "lastSyncedAt": {
           "type": "string",
-          "description": "ISO timestamp of last market quote sync",
+          "description": "Server-maintained ISO timestamp of last market quote sync",
           "maxLength": 40
         },
         "createdAt": {
@@ -127,7 +136,12 @@
         },
         "summaryPoints": {
           "type": "array",
-          "description": "Key distilled bullet points"
+          "description": "Key distilled bullet points",
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
         },
         "riskNote": {
           "type": "string",
@@ -141,8 +155,9 @@
         },
         "sourceUrl": {
           "type": "string",
-          "description": "Optional source reference link",
-          "maxLength": 500
+          "description": "Optional sanitized HTTP(S) source reference link",
+          "maxLength": 500,
+          "pattern": "^https?://"
         },
         "publishedAt": {
           "type": "string",
@@ -201,11 +216,21 @@
         },
         "linkageHighlights": {
           "type": "array",
-          "description": "Structured US-to-TW supply-chain linkage insights"
+          "description": "Structured US-to-TW supply-chain linkage insights",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 300
+          }
         },
         "riskAlerts": {
           "type": "array",
-          "description": "Concise pre-market risk alerts"
+          "description": "Concise pre-market risk alerts",
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "maxLength": 300
+          }
         },
         "createdAt": {
           "type": "string",
