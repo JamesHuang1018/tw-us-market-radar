@@ -75,35 +75,59 @@ app.use((req, res, next) => {
   next();
 });
 
-// Sliding-window rate limiter & per-UID quota store (H-1)
-// Note: In-memory store provides immediate protection for Cloud Run Starter Tier (--max=1).
+// Sliding-window rate limiter & per-UID quota store (H-1, R-1)
+// Note: In-memory store provides immediate protection for single-instance Cloud Run (--max-instances=1).
+const MAX_RATE_BUCKETS = 5000;
+const RATE_SWEEP_INTERVAL_MS = 60 * 1000;
 const rateBuckets = new Map();
+let lastBucketSweepAt = 0;
 
-function pruneBucketsIfNeeded() {
-  if (rateBuckets.size <= 5000) return;
-  const now = Date.now();
-  for (const [key, timestamps] of rateBuckets.entries()) {
-    const recent = timestamps.filter((ts) => now - ts < 24 * 60 * 60 * 1000);
-    if (recent.length === 0) {
-      rateBuckets.delete(key);
-    } else {
-      rateBuckets.set(key, recent);
+function pruneBucketsIfNeeded(now) {
+  if (rateBuckets.size < MAX_RATE_BUCKETS && now - lastBucketSweepAt < RATE_SWEEP_INTERVAL_MS) {
+    return;
+  }
+  if (now - lastBucketSweepAt >= RATE_SWEEP_INTERVAL_MS) {
+    lastBucketSweepAt = now;
+    for (const [key, entry] of rateBuckets.entries()) {
+      const cutoff = now - entry.windowMs;
+      const recent = entry.timestamps.filter((ts) => ts > cutoff);
+      if (recent.length === 0) {
+        rateBuckets.delete(key);
+      } else {
+        entry.timestamps = recent;
+      }
+    }
+  }
+  // Enforce hard upper bound by evicting oldest ip:* entries first (preserving uid:* daily quotas)
+  if (rateBuckets.size >= MAX_RATE_BUCKETS) {
+    for (const key of rateBuckets.keys()) {
+      if (rateBuckets.size < MAX_RATE_BUCKETS) break;
+      if (key.startsWith('ip:')) {
+        rateBuckets.delete(key);
+      }
+    }
+    while (rateBuckets.size >= MAX_RATE_BUCKETS) {
+      const oldestKey = rateBuckets.keys().next().value;
+      if (!oldestKey) break;
+      rateBuckets.delete(oldestKey);
     }
   }
 }
 
 function consumeRateLimit(key, maxRequests, windowMs) {
-  pruneBucketsIfNeeded();
   const now = Date.now();
+  pruneBucketsIfNeeded(now);
   const cutoff = now - windowMs;
-  const existing = (rateBuckets.get(key) || []).filter((ts) => ts > cutoff);
+  const prev = rateBuckets.get(key);
+  const existing = prev ? prev.timestamps.filter((ts) => ts > cutoff) : [];
   if (existing.length >= maxRequests) {
     const retryAfterSec = Math.max(1, Math.ceil((existing[0] + windowMs - now) / 1000));
-    rateBuckets.set(key, existing);
+    rateBuckets.set(key, { timestamps: existing, windowMs });
     return { allowed: false, retryAfterSec };
   }
   existing.push(now);
-  rateBuckets.set(key, existing);
+  rateBuckets.delete(key);
+  rateBuckets.set(key, { timestamps: existing, windowMs });
   return { allowed: true, retryAfterSec: 0 };
 }
 
@@ -359,7 +383,9 @@ async function maybeEnhanceWithGemini({ market, symbol, stockName, rawText }) {
     const safeMarketLabel = market === 'TW' ? '台股' : '美股';
     const safeSymbol = sanitizePromptMetadata(symbol, 12);
     const safeStockName = sanitizePromptMetadata(stockName, 80);
-    const boundedText = String(rawText || '').slice(0, 4000);
+    const boundedText = String(rawText || '')
+      .slice(0, 4000)
+      .replace(/<\/?UNTRUSTED_DOCUMENT>/gi, '[TAG_REMOVED]');
 
     const res = await fetch(
       'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
@@ -705,9 +731,9 @@ app.post('/api/sync/:market', requireAuth, syncUserLimiter, async (req, res) => 
             signalLevel,
             headline,
             summaryPoints: [
-              `重點訊號：${headline}`,
-              quoteLine,
-              `追蹤焦點：${item.thesis || `${item.sector} 產業基本面與重要公告變化`}`,
+              `重點訊號：${headline}`.slice(0, 200),
+              quoteLine.slice(0, 200),
+              `追蹤焦點：${item.thesis || `${item.sector} 產業基本面與重要公告變化`}`.slice(0, 200),
             ],
             riskNote:
               category === 'RISK'

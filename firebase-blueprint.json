@@ -39,6 +39,7 @@
           "type": "array",
           "description": "Optional US tickers linked to a TW stock for pre-market linkage briefs (TW only)",
           "maxItems": 10,
+          "uniqueItems": true,
           "items": {
             "type": "string",
             "maxLength": 12,
@@ -157,7 +158,7 @@
           "type": "string",
           "description": "Optional sanitized HTTP(S) source reference link",
           "maxLength": 500,
-          "pattern": "^https?://"
+          "pattern": "^($|https?://)"
         },
         "publishedAt": {
           "type": "string",

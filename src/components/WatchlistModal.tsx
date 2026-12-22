@@ -50,11 +50,14 @@ export function WatchlistModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const parsedLinked = linkedInput
-    .split(/[,，\s]+/)
-    .map((s) => s.trim().toUpperCase())
-    .filter((s) => /^(\^[A-Z]{1,10}|[A-Z][A-Z0-9]{0,6}([.-][A-Z0-9]{1,4})?)$/.test(s))
-    .slice(0, 10);
+  const parsedLinked = Array.from(
+    new Set(
+      linkedInput
+        .split(/[,，\s]+/)
+        .map((s) => s.trim().toUpperCase())
+        .filter((s) => /^(\^[A-Z]{1,10}|[A-Z][A-Z0-9]{0,6}([.-][A-Z0-9]{1,4})?)$/.test(s))
+    )
+  ).slice(0, 10);
 
   const toggleLinkedUs = (usSym: string) => {
     const set = new Set(parsedLinked);

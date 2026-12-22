@@ -93,5 +93,6 @@ jobs:
             --source=. \
             --region="$REGION" \
             --project="$GCP_PROJECT_ID" \
+            --max-instances=1 \
             --allow-unauthenticated \
             --quiet
