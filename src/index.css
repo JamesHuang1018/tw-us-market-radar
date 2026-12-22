@@ -1005,6 +1005,234 @@ button {
   color: #ffffff;
 }
 
+/* Accessible Screen-Reader Only */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Modal 2-Column Field Grid */
+.field-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+/* TW Keyword / Code Search Combobox */
+.combobox-wrapper {
+  position: relative;
+}
+
+.combobox-input-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.combobox-icon {
+  position: absolute;
+  left: 11px;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.combobox-input {
+  padding-left: 34px;
+  padding-right: 34px;
+}
+
+.combobox-spinner {
+  position: absolute;
+  right: 11px;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.combobox-listbox {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 25;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  max-height: 248px;
+  overflow-y: auto;
+}
+
+.combobox-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  min-height: 38px;
+  transition: background-color 0.12s ease;
+}
+
+.combobox-option:hover,
+.combobox-option.active {
+  background: var(--tw-accent-soft);
+}
+
+.combobox-option-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.combobox-symbol {
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--ink-primary);
+}
+
+.combobox-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.combobox-empty {
+  padding: 12px 10px;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.exchange-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.exchange-twse {
+  background: var(--tw-accent-soft);
+  color: var(--tw-accent);
+  border: 1px solid var(--tw-accent-border);
+}
+
+.exchange-tpex {
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-strong);
+}
+
+/* AI Suggestion Labels & Anti-Overwrite Pending Bar */
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.field-label-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.field-label-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ai-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--brief-accent-soft);
+  color: var(--brief-accent);
+  border: 1px solid var(--brief-accent-border);
+}
+
+.ai-status-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.ai-pending-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--brief-accent-soft);
+  border: 1px solid var(--brief-accent-border);
+  color: var(--brief-accent);
+  font-size: 12.5px;
+  flex-wrap: wrap;
+}
+
+.ai-pending-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ai-signin-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  flex-wrap: wrap;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.icon-spin {
+  animation: spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-spin {
+    animation: none;
+  }
+}
+
 /* Responsive */
 @media (max-width: 980px) {
   .workspace-grid,
@@ -1018,6 +1246,14 @@ button {
 }
 
 @media (max-width: 640px) {
+  .field-grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .combobox-option {
+    min-height: 44px;
+  }
+
   .topbar-inner {
     padding: 12px 16px;
   }

@@ -3,6 +3,366 @@ export const VALID_MARKETS = Object.freeze(['TW', 'US']);
 export const TW_SYMBOL_REGEX = /^[0-9]{4,6}[A-Z]{0,2}$/;
 export const US_SYMBOL_REGEX = /^(\^[A-Z]{1,10}|[A-Z][A-Z0-9]{0,6}([.-][A-Z0-9]{1,4})?)$/;
 
+// Verified 2-digit official TWSE / TPEx industry code mapping
+export const TW_INDUSTRY_CODE_MAP = Object.freeze({
+  '01': '水泥工業',
+  '02': '食品工業',
+  '03': '塑膠工業',
+  '04': '紡織纖維',
+  '05': '電機機械',
+  '06': '電器電纜',
+  '07': '化學生技醫療',
+  '08': '玻璃陶瓷',
+  '09': '造紙工業',
+  '10': '鋼鐵工業',
+  '11': '橡膠工業',
+  '12': '汽車工業',
+  '13': '電子工業',
+  '14': '建材營造',
+  '15': '航運業',
+  '16': '觀光餐旅',
+  '17': '金融保險業',
+  '18': '貿易百貨',
+  '19': '綜合',
+  '20': '其他',
+  '21': '化學工業',
+  '22': '生技醫療業',
+  '23': '油電燃氣業',
+  '24': '半導體業',
+  '25': '電腦及週邊設備業',
+  '26': '光電業',
+  '27': '通信網路業',
+  '28': '電子零組件業',
+  '29': '電子通路業',
+  '30': '資訊服務業',
+  '31': '其他電子業',
+  '32': '文化創意業',
+  '33': '農業科技業',
+  '34': '電子商務',
+  '35': '綠能環保',
+  '36': '數位雲端',
+  '37': '運動休閒',
+  '38': '居家生活',
+  '80': '管理股票',
+  '91': '存託憑證',
+});
+
+export function resolveTwIndustryLabel(rawCode) {
+  const code = String(rawCode || '').trim().padStart(2, '0');
+  return TW_INDUSTRY_CODE_MAP[code] || '台股上市櫃';
+}
+
+export function resolveTwEtfSector({ symbol = '', name = '', fundType = '', exchange = 'TWSE' }) {
+  const sym = String(symbol || '').trim().toUpperCase();
+  const label = String(name || '').trim();
+  const type = String(fundType || '').trim();
+
+  if (/^01\d{3}T$/.test(sym)) return 'REITs 不動產信託';
+  if (/^02\d{3,4}[A-Z]?$/.test(sym)) return 'ETN 指數投資證券';
+
+  if (type) {
+    const isActive = /主動式/.test(type);
+    if (/高股息|高息|股利/.test(label)) {
+      return isActive ? '主動高股息 ETF' : '高股息 ETF';
+    }
+    if (/債券|美債|公債|投資等?級債|非投等債/.test(type) || /債/.test(label)) {
+      return '債券 ETF';
+    }
+    if (/槓桿|反向/.test(type) || /[LR]$/.test(sym)) {
+      return '槓桿 / 反向 ETF';
+    }
+    if (/期貨/.test(type)) {
+      return '期貨 ETF';
+    }
+    if (/國外|境外/.test(type)) {
+      return isActive ? '主動海外 ETF' : '海外 ETF';
+    }
+    if (/國內|連結式/.test(type)) {
+      return isActive ? '主動台股 ETF' : '台股 ETF';
+    }
+  }
+
+  // TPEx ETFs or fallback heuristic by symbol & name
+  if (/[BCD]$/.test(sym) || /債/.test(label)) return '債券 ETF';
+  if (/高股息|高息|股利/.test(label)) return '高股息 ETF';
+  if (/[LR]$/.test(sym) || /正2|反1/.test(label)) return '槓桿 / 反向 ETF';
+  if (/A$/.test(sym) || /主動/.test(label)) return '主動式 ETF';
+  return exchange === 'TPEx' ? '上櫃 ETF' : '台股 ETF';
+}
+
+export function searchTwCatalog(catalog, rawQuery, limit = 10) {
+  const cleaned = String(rawQuery || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .slice(0, 40);
+
+  if (!cleaned) {
+    return { results: [], crossMarketWarning: false };
+  }
+
+  const stripped = cleaned.replace(/\.(TW|TWO)$/i, '');
+  const qUpper = stripped.toUpperCase();
+  const qLower = stripped.toLowerCase();
+
+  // Cross-market guardrail: flag obvious US ticker inputs (e.g. NVDA, TSM, ^SOX, BRK.B)
+  if (US_SYMBOL_REGEX.test(qUpper) && !TW_SYMBOL_REGEX.test(qUpper)) {
+    return { results: [], crossMarketWarning: true };
+  }
+
+  const maxResults = Math.min(15, Math.max(1, Number(limit) || 10));
+  const list = Array.isArray(catalog) ? catalog : [];
+  const scored = [];
+
+  for (const entry of list) {
+    if (!entry || !entry.symbol) continue;
+    const sym = String(entry.symbol).toUpperCase();
+    const name = String(entry.name || '');
+    const fullName = String(entry.fullName || '');
+    const sector = String(entry.sector || '');
+    const nameLower = name.toLowerCase();
+    const fullLower = fullName.toLowerCase();
+    const sectorLower = sector.toLowerCase();
+
+    let score = 0;
+    if (sym === qUpper) {
+      score = 1000;
+    } else if (nameLower === qLower) {
+      score = 800;
+    } else if (sym.startsWith(qUpper)) {
+      score = 650;
+    } else if (nameLower.startsWith(qLower)) {
+      score = 550;
+    } else if (nameLower.includes(qLower)) {
+      score = 400;
+    } else if (fullLower.includes(qLower)) {
+      score = 250;
+    } else if (sectorLower.includes(qLower)) {
+      score = 150;
+    }
+
+    if (score > 0) {
+      scored.push({ entry, score });
+    }
+  }
+
+  const assetOrder = { STOCK: 0, ETF: 1, TDR: 2, PREF: 3, REIT: 4, ETN: 5 };
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    const exA = a.entry.exchange === 'TWSE' ? 0 : 1;
+    const exB = b.entry.exchange === 'TWSE' ? 0 : 1;
+    if (exA !== exB) return exA - exB;
+    const typeA = assetOrder[a.entry.assetType] ?? 9;
+    const typeB = assetOrder[b.entry.assetType] ?? 9;
+    if (typeA !== typeB) return typeA - typeB;
+    if (a.entry.symbol.length !== b.entry.symbol.length) {
+      return a.entry.symbol.length - b.entry.symbol.length;
+    }
+    return a.entry.symbol.localeCompare(b.entry.symbol);
+  });
+
+  return {
+    crossMarketWarning: false,
+    results: scored.slice(0, maxResults).map(({ entry }) => ({
+      symbol: entry.symbol,
+      name: entry.name,
+      exchange: entry.exchange,
+      exchangeLabel: entry.exchangeLabel,
+      assetType: entry.assetType,
+      sector: entry.sector,
+    })),
+  };
+}
+
+export function sanitizeSuggestedDefaults({ market, thesis, linkedUsSymbols }) {
+  const safeThesis = String(thesis || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 500);
+
+  if (market !== 'TW') {
+    return {
+      thesis: safeThesis,
+      linkedUsSymbols: [],
+    };
+  }
+
+  const rawList = Array.isArray(linkedUsSymbols) ? linkedUsSymbols : [];
+  const deduped = [];
+  const seen = new Set();
+
+  for (const item of rawList) {
+    if (typeof item !== 'string') continue;
+    const sym = item.trim().toUpperCase();
+    if (!sym || seen.has(sym)) continue;
+    if (TW_SYMBOL_REGEX.test(sym) || !US_SYMBOL_REGEX.test(sym)) continue;
+    seen.add(sym);
+    deduped.push(sym);
+    if (deduped.length >= 6) break;
+  }
+
+  return {
+    thesis: safeThesis,
+    linkedUsSymbols: deduped,
+  };
+}
+
+const CURATED_TW_DEFAULTS = Object.freeze({
+  '2330': {
+    thesis: '追蹤先進製程（2nm/3nm）產能利用率、CoWoS 擴產進度、法說會毛利率指引與月營收年增動能。',
+    linkedUsSymbols: ['TSM', 'NVDA', 'AAPL', 'AMD', 'ASML'],
+  },
+  '2317': {
+    thesis: '觀察 AI 伺服器機櫃出貨進度、雲端網路營收佔比提升與消費智能產品旺季拉貨節奏。',
+    linkedUsSymbols: ['NVDA', 'AAPL'],
+  },
+  '2454': {
+    thesis: '關注旗艦手機 SoC 出貨量、資料中心 AI ASIC 專案貢獻時程與法說會毛利率區間。',
+    linkedUsSymbols: ['QCOM', 'ARM', 'AVGO'],
+  },
+  '2382': {
+    thesis: '追蹤北美雲端大廠 AI 伺服器訂單出貨節奏、毛利率變化與月營收年增趨勢。',
+    linkedUsSymbols: ['NVDA', 'MSFT', 'META', 'AMZN'],
+  },
+  '3231': {
+    thesis: '觀察 AI 伺服器主板與整機組裝營收佔比、液冷散熱良率與法說會營益率展望。',
+    linkedUsSymbols: ['NVDA', 'AMD', 'MSFT'],
+  },
+  '6669': {
+    thesis: '聚焦北美四大雲端巨頭資本支出指引、ASIC 與 GPU 伺服器出貨占比及毛利率表現。',
+    linkedUsSymbols: ['META', 'MSFT', 'AMZN', 'NVDA'],
+  },
+  '2308': {
+    thesis: '追蹤 AI 資料中心電源與液冷散熱解決方案成長動能、電動車需求回溫與毛利率走勢。',
+    linkedUsSymbols: ['NVDA', 'TSLA', 'VRT'],
+  },
+  '3017': {
+    thesis: '觀察水冷散熱模組出貨比重、雲端伺服器客戶認證進度與月營收 YoY 成長率。',
+    linkedUsSymbols: ['NVDA', 'VRT', 'SMCI'],
+  },
+  '2303': {
+    thesis: '追蹤成熟製程產能利用率、ASP 價格壓力與特殊製程營收比重變化。',
+    linkedUsSymbols: ['UMC', '^SOX', 'TXN'],
+  },
+  '3711': {
+    thesis: '關注先進封裝（CoWoS/FOPLP）資本支出與營收佔比提升、稼動率與毛利率回升節奏。',
+    linkedUsSymbols: ['ASX', 'TSM', 'NVDA'],
+  },
+  '2603': {
+    thesis: '追蹤上海出口集裝箱運價指數（SCFI）、紅海航線繞道動態與單季營業利益率變化。',
+    linkedUsSymbols: ['ZIM', 'MATX'],
+  },
+  '0050': {
+    thesis: '追蹤台灣 50 權值股整體獲利成長、台積電權重表現與大盤評價位階，過濾短線個股雜訊。',
+    linkedUsSymbols: ['TSM', '^SOX'],
+  },
+  '0056': {
+    thesis: '聚焦成分股換股調整、歷年配息穩定度、填息天數與殖利率區間。',
+    linkedUsSymbols: [],
+  },
+  '00878': {
+    thesis: '觀察季配息金額穩定性、成分股股利政策變化、收益平準金比重與填息表現。',
+    linkedUsSymbols: [],
+  },
+  '00919': {
+    thesis: '追蹤成分股高息宣告與換股名單、季配息水準與填息節奏，留意單一產業集中風險。',
+    linkedUsSymbols: [],
+  },
+  '00679B': {
+    thesis: '關注美國聯準會利率路徑、美國 20 年期公債殖利率走勢與台幣匯率波動對折溢價影響。',
+    linkedUsSymbols: ['TLT', '^TNX'],
+  },
+});
+
+const CURATED_US_DEFAULTS = Object.freeze({
+  NVDA: '追蹤資料中心營收年增率、新一代 GPU 機櫃交期與毛利率指引，以及北美雲端巨頭資本支出變化。',
+  TSM: '關注 ADR 折溢價幅度、先進製程與 CoWoS 擴產節奏、美元營收指引及法說會毛利率區間。',
+  AAPL: '觀察高階機型出貨動能、大中華區市佔變化與服務業務高毛利成長趨勢。',
+  MSFT: '聚焦 Azure 雲端與 AI 服務成長貢獻、資本支出節奏與企業軟體訂閱營益率。',
+  AMD: '追蹤資料中心 AI 加速器出貨目標、伺服器 CPU 市佔提升與毛利率擴張進度。',
+  AVGO: '關注客製化 AI 晶片（XPU）大客戶訂單能見度、網通晶片需求與軟體業務現金流。',
+  TSLA: '追蹤全球交車量、汽車業務毛利率（不含碳權）、儲能成長與自駕商業化進度。',
+});
+
+export function buildFallbackDefaults({
+  market,
+  symbol,
+  name = '',
+  sector = '',
+  monthlyRevenueSummary = '',
+}) {
+  const sym = String(symbol || '').trim().toUpperCase();
+  const displayName = String(name || sym).trim();
+  const sectorLabel = String(sector || '').trim();
+
+  if (market === 'TW') {
+    const curated = CURATED_TW_DEFAULTS[sym];
+    if (curated) {
+      return sanitizeSuggestedDefaults({
+        market: 'TW',
+        thesis: curated.thesis,
+        linkedUsSymbols: curated.linkedUsSymbols,
+      });
+    }
+
+    let linkedUsSymbols = [];
+    let thesis = '';
+
+    if (/債券 ETF/.test(sectorLabel)) {
+      linkedUsSymbols = ['TLT', '^TNX'];
+      thesis = `關注美國長天期公債殖利率走勢、聯準會降息預期、配息水準與折溢價幅度。`;
+    } else if (/高股息 ETF/.test(sectorLabel)) {
+      linkedUsSymbols = [];
+      thesis = `追蹤成分股換股調整、配息穩定度、填息天數與殖利率區間，過濾每日淨值短線雜訊。`;
+    } else if (/海外 ETF|主動海外 ETF/.test(sectorLabel)) {
+      linkedUsSymbols = ['QQQ', 'SPY'];
+      thesis = `觀察追蹤海外指數成分股財報動能、台幣匯率變動與市場折溢價偏離狀況。`;
+    } else if (/ETF/.test(sectorLabel)) {
+      linkedUsSymbols = [];
+      thesis = `追蹤標的指數長期獲利趨勢、成分股權重調整與配息填息紀錄，維持紀律配置。`;
+    } else if (/半導體/.test(sectorLabel)) {
+      linkedUsSymbols = ['^SOX', 'TSM', 'NVDA'];
+      thesis = `追蹤 ${displayName} 月營收 YoY/MoM 動能、法說會毛利率與產能利用率指引，對照費半與美股晶片龍頭展望。`;
+    } else if (/電腦及週邊|電子零組件|通信網路|其他電子/.test(sectorLabel)) {
+      linkedUsSymbols = ['NVDA', 'AAPL'];
+      thesis = `關注 ${displayName} 月營收成長節奏、AI 伺服器或消費電子拉貨能見度與毛利率變化，過濾短線籌碼雜訊。`;
+    } else if (/金融/.test(sectorLabel)) {
+      linkedUsSymbols = ['XLF', '^TNX'];
+      thesis = `追蹤 ${displayName} 單月與累計 EPS、利差變化、配息政策與債券評價損益對淨值影響。`;
+    } else if (/航運/.test(sectorLabel)) {
+      linkedUsSymbols = ['ZIM'];
+      thesis = `觀察國際運價指數變化、運力供需結構、月營收年增表現與單季毛利率走勢。`;
+    } else {
+      linkedUsSymbols = [];
+      const revHint = monthlyRevenueSummary ? '搭配最新月營收節奏，' : '';
+      thesis = `${revHint}追蹤 ${displayName}（${sectorLabel || '台股自選'}）月營收 YoY/MoM 變化、MOPS 重大訊息與法說會毛利率及訂單展望。`;
+    }
+
+    return sanitizeSuggestedDefaults({
+      market: 'TW',
+      thesis,
+      linkedUsSymbols,
+    });
+  }
+
+  // US market fallback (strictly no linkedUsSymbols)
+  if (CURATED_US_DEFAULTS[sym]) {
+    return sanitizeSuggestedDefaults({
+      market: 'US',
+      thesis: CURATED_US_DEFAULTS[sym],
+      linkedUsSymbols: [],
+    });
+  }
+
+  const sectorPart = sectorLabel ? `（${sectorLabel}）` : '';
+  return sanitizeSuggestedDefaults({
+    market: 'US',
+    thesis: `追蹤 ${displayName}${sectorPart} 季度財報營收與 EPS 驚喜度、下季財測指引、毛利率趨勢及機構資本支出變化。`,
+    linkedUsSymbols: [],
+  });
+}
+
 export function normalizeSymbol(rawSymbol, market) {
   if (!VALID_MARKETS.includes(market)) {
     throw new Error('市場別僅限 TW（台股）或 US（美股）');
