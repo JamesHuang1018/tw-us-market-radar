@@ -1,6 +1,15 @@
 .git/
 .github/
-.env*
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+service-account*.json
+*firebase-adminsdk*.json
+credentials*.json
+*.log
 .next/cache/
 node_modules/.cache/
 .cache/
@@ -14,7 +23,6 @@ coverage/
 .bash_logout
 .bashrc
 .bun/
-.cache/
 .config/
 .gemini/
 .gitconfig
@@ -24,6 +32,7 @@ coverage/
 .profile
 .ssh/
 bun.lock
+JamesHuang1018/
 upload/
 tests/
 *.test.ts

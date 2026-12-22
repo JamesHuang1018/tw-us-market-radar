@@ -32,9 +32,22 @@ import {
   handleFirestoreError,
   isEmbeddedPreview,
   OperationType,
+  reportFirestoreError,
   signInWithGoogle,
   signOutUser,
 } from './firebase';
+
+function getSafeExternalUrl(rawUrl: string | undefined): string {
+  const value = String(rawUrl || '').trim();
+  if (!value || value.length > 500) return '';
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
 import {
   SAMPLE_BRIEF,
   SAMPLE_TW_DIGESTS,
@@ -162,8 +175,8 @@ export default function App() {
           setWatchlist(items);
         },
         (err) => {
+          reportFirestoreError(err, OperationType.LIST, 'watchlistItems');
           setStatusMessage({ type: 'error', text: '讀取追蹤清單權限不足或連線異常' });
-          handleFirestoreError(err, OperationType.LIST, 'watchlistItems');
         }
       );
 
@@ -180,8 +193,8 @@ export default function App() {
           setDigests(items);
         },
         (err) => {
+          reportFirestoreError(err, OperationType.LIST, 'intelDigests');
           setStatusMessage({ type: 'error', text: '讀取情報摘要失敗' });
-          handleFirestoreError(err, OperationType.LIST, 'intelDigests');
         }
       );
 
@@ -198,8 +211,8 @@ export default function App() {
           setBriefs(items);
         },
         (err) => {
+          reportFirestoreError(err, OperationType.LIST, 'morningBriefs');
           setStatusMessage({ type: 'error', text: '讀取盤前晨報失敗' });
-          handleFirestoreError(err, OperationType.LIST, 'morningBriefs');
         }
       );
     });
@@ -353,7 +366,8 @@ export default function App() {
         text: `已移除${item.market === 'TW' ? '台股' : '美股'}標的 ${item.symbol}`,
       });
     } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `watchlistItems/${item.id}`);
+      reportFirestoreError(err, OperationType.DELETE, `watchlistItems/${item.id}`);
+      setStatusMessage({ type: 'error', text: '移除追蹤標的失敗，請確認登入狀態後重試' });
     }
   };
 
@@ -391,7 +405,8 @@ export default function App() {
         text: `已匯入 ${templates.length} 檔常見${market === 'TW' ? '台股' : '美股'}範例標的，接著可點選「即時同步」或自由增刪！`,
       });
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, 'watchlistItems');
+      reportFirestoreError(err, OperationType.WRITE, 'watchlistItems');
+      setStatusMessage({ type: 'error', text: '匯入範例清單失敗，請稍後再試' });
     } finally {
       setBusyAction(null);
     }
@@ -619,6 +634,7 @@ export default function App() {
                       src={user.photoURL}
                       alt={user.displayName || '使用者頭像'}
                       className="user-avatar"
+                      referrerPolicy="no-referrer"
                     />
                   )}
                   <span>{user.displayName || user.email}</span>
@@ -830,17 +846,19 @@ export default function App() {
 
                           <div className="watch-footer">
                             {currentMarket === 'TW' &&
-                              item.linkedUsSymbols &&
-                              item.linkedUsSymbols.length > 0 && (
+                              Array.isArray(item.linkedUsSymbols) &&
+                              item.linkedUsSymbols.some((s) => typeof s === 'string') && (
                                 <div className="linked-tags">
                                   <span style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>
                                     連動美股:
                                   </span>
-                                  {item.linkedUsSymbols.map((usSym) => (
-                                    <span key={usSym} className="linked-pill">
-                                      {usSym}
-                                    </span>
-                                  ))}
+                                  {item.linkedUsSymbols
+                                    .filter((usSym): usSym is string => typeof usSym === 'string')
+                                    .map((usSym) => (
+                                      <span key={usSym} className="linked-pill">
+                                        {usSym}
+                                      </span>
+                                    ))}
                                 </div>
                               )}
 
@@ -1029,16 +1047,20 @@ export default function App() {
                           <span>
                             來源：{digest.sourceName}・{formatDateTime(digest.publishedAt)}
                           </span>
-                          {digest.sourceUrl && (
-                            <a
-                              href={digest.sourceUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="digest-source-link"
-                            >
-                              檢視來源 <ExternalLink size={11} style={{ verticalAlign: 'middle' }} />
-                            </a>
-                          )}
+                          {(() => {
+                            const safeUrl = getSafeExternalUrl(digest.sourceUrl);
+                            return safeUrl ? (
+                              <a
+                                href={safeUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="digest-source-link"
+                              >
+                                檢視來源{' '}
+                                <ExternalLink size={11} style={{ verticalAlign: 'middle' }} />
+                              </a>
+                            ) : null;
+                          })()}
                         </div>
                       </article>
                     ))}

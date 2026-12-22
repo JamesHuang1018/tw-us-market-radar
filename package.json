@@ -9,7 +9,7 @@
     "start": "node server.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src shared server.js firestore.rules",
-    "test": "vitest run"
+    "test": "vitest run tests"
   },
   "dependencies": {
     "express": "^5.1.0",

@@ -11,6 +11,7 @@ coverage/
 *.pem
 *.key
 service-account*.json
+*firebase-adminsdk*.json
 
 # Home directory / host environment files (workspace is /home/antigravity)
 .android/
@@ -29,6 +30,7 @@ service-account*.json
 .ssh/
 .viminfo
 bun.lock
+JamesHuang1018/
 upload/
 
 # Editor & OS

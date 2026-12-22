@@ -4,16 +4,16 @@ rules_version = '2';
 // - Collection watchlistItems/{itemId}:
 //   ownerId: string (required, immutable, == request.auth.uid, size <= 128)
 //   market: string (required, immutable, 'TW' or 'US')
-//   symbol: string (required, immutable, regex ^[A-Z0-9.^_-]{1,12}$, size <= 12)
+//   symbol: string (required, immutable; TW: ^[0-9]{4,6}[A-Z]{0,2}$, US: ^(\^[A-Z]{1,10}|[A-Z][A-Z0-9]{0,6}([.-][A-Z0-9]{1,4})?)$)
 //   name: string (required, size 1..80)
 //   sector: string (required, size 1..60)
 //   thesis: string (optional, size <= 500)
-//   linkedUsSymbols: list (optional, size <= 10)
-//   latestPrice: number (optional)
-//   changePercent: number (optional)
+//   linkedUsSymbols: list of <= 10 unique valid US ticker strings (TW only; US must omit or be empty)
+//   latestPrice: number (optional, 0..10000000)
+//   changePercent: number (optional, -100..10000)
 //   currency: string (required, immutable, 'TWD' for TW or 'USD' for US)
 //   monthlyRevenueSummary: string (optional, size <= 240)
-//   lastSyncedAt: string (optional, size <= 40)
+//   lastSyncedAt: string (server-maintained via Admin SDK; forbidden on client create, immutable on client update)
 //   createdAt: string (required, immutable, size 1..40)
 //   updatedAt: string (required, size 1..40)
 // - Collection intelDigests/{digestId} (server-owned via Firebase Admin SDK):
@@ -26,8 +26,8 @@ rules_version = '2';
 // Access Matrix:
 // - watchlistItems/{itemId}:
 //   get, list: authenticated owner only (resource.data.ownerId == request.auth.uid)
-//   create: authenticated owner only (request.resource.data.ownerId == request.auth.uid) + strict schema validation
-//   update: authenticated owner only + immutable [ownerId, market, symbol, currency, createdAt] + strict schema validation
+//   create: authenticated owner only (request.resource.data.ownerId == request.auth.uid) + strict schema + !('lastSyncedAt' in request.resource.data)
+//   update: authenticated owner only + immutable [ownerId, market, symbol, currency, createdAt, lastSyncedAt] + strict schema
 //   delete: authenticated owner only (resource.data.ownerId == request.auth.uid)
 // - intelDigests/{digestId}:
 //   get, list: authenticated owner only (resource.data.ownerId == request.auth.uid)
@@ -35,6 +35,7 @@ rules_version = '2';
 // - morningBriefs/{briefId}:
 //   get, list: authenticated owner only (resource.data.ownerId == request.auth.uid)
 //   create, update, delete: server-only (denied to client SDK)
+// - All other paths: explicitly denied.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -54,8 +55,38 @@ service cloud.firestore {
       return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
     }
 
-    function isOptionalNumber(data, field) {
-      return !(field in data) || data[field] is number;
+    function isOptionalBoundedNumber(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidTwSymbol(sym) {
+      return sym is string
+        && sym.size() >= 4
+        && sym.size() <= 8
+        && sym.matches('^[0-9]{4,6}[A-Z]{0,2}$');
+    }
+
+    function isValidUsSymbol(sym) {
+      return sym is string
+        && sym.size() >= 1
+        && sym.size() <= 12
+        && sym.matches('^(\\^[A-Z]{1,10}|[A-Z][A-Z0-9]{0,6}([.-][A-Z0-9]{1,4})?)$');
+    }
+
+    function isValidLinkedUsList(symbols) {
+      return symbols is list
+        && symbols.size() <= 10
+        && symbols.toSet().size() == symbols.size()
+        && (symbols.size() <= 0 || isValidUsSymbol(symbols[0]))
+        && (symbols.size() <= 1 || isValidUsSymbol(symbols[1]))
+        && (symbols.size() <= 2 || isValidUsSymbol(symbols[2]))
+        && (symbols.size() <= 3 || isValidUsSymbol(symbols[3]))
+        && (symbols.size() <= 4 || isValidUsSymbol(symbols[4]))
+        && (symbols.size() <= 5 || isValidUsSymbol(symbols[5]))
+        && (symbols.size() <= 6 || isValidUsSymbol(symbols[6]))
+        && (symbols.size() <= 7 || isValidUsSymbol(symbols[7]))
+        && (symbols.size() <= 8 || isValidUsSymbol(symbols[8]))
+        && (symbols.size() <= 9 || isValidUsSymbol(symbols[9]));
     }
 
     function isValidWatchlistItem(data) {
@@ -88,12 +119,8 @@ service cloud.firestore {
         && data.ownerId is string
         && data.ownerId.size() >= 1
         && data.ownerId.size() <= 128
-        && ((data.market == 'TW' && data.currency == 'TWD')
-          || (data.market == 'US' && data.currency == 'USD'))
-        && data.symbol is string
-        && data.symbol.size() >= 1
-        && data.symbol.size() <= 12
-        && data.symbol.matches('^[A-Z0-9.^_-]{1,12}$')
+        && ((data.market == 'TW' && data.currency == 'TWD' && isValidTwSymbol(data.symbol))
+          || (data.market == 'US' && data.currency == 'USD' && isValidUsSymbol(data.symbol)))
         && data.name is string
         && data.name.size() >= 1
         && data.name.size() <= 80
@@ -102,11 +129,10 @@ service cloud.firestore {
         && data.sector.size() <= 60
         && isOptionalString(data, 'thesis', 500)
         && (!('linkedUsSymbols' in data)
-          || (data.linkedUsSymbols is list
-            && data.linkedUsSymbols.size() <= 10
-            && data.linkedUsSymbols.toSet().size() == data.linkedUsSymbols.size()))
-        && isOptionalNumber(data, 'latestPrice')
-        && isOptionalNumber(data, 'changePercent')
+          || (isValidLinkedUsList(data.linkedUsSymbols)
+            && (data.market == 'TW' || data.linkedUsSymbols.size() == 0)))
+        && isOptionalBoundedNumber(data, 'latestPrice', 0, 10000000)
+        && isOptionalBoundedNumber(data, 'changePercent', -100, 10000)
         && isOptionalString(data, 'monthlyRevenueSummary', 240)
         && isOptionalString(data, 'lastSyncedAt', 40)
         && data.createdAt is string
@@ -121,9 +147,10 @@ service cloud.firestore {
       allow get, list: if isResourceOwner();
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
+        && !('lastSyncedAt' in request.resource.data)
         && isValidWatchlistItem(request.resource.data);
       allow update: if isResourceOwner()
-        && areImmutableFieldsUnchanged(['ownerId', 'market', 'symbol', 'currency', 'createdAt'])
+        && areImmutableFieldsUnchanged(['ownerId', 'market', 'symbol', 'currency', 'createdAt', 'lastSyncedAt'])
         && isValidWatchlistItem(request.resource.data);
       allow delete: if isResourceOwner();
     }
@@ -136,6 +163,10 @@ service cloud.firestore {
     match /morningBriefs/{briefId} {
       allow get, list: if isResourceOwner();
       allow create, update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

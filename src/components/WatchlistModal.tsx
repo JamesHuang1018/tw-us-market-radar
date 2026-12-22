@@ -50,11 +50,14 @@ export function WatchlistModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const parsedLinked = linkedInput
-    .split(/[,，\s]+/)
-    .map((s) => s.trim().toUpperCase())
-    .filter((s) => /^[A-Z^][A-Z0-9.-]{0,11}$/.test(s))
-    .slice(0, 10);
+  const parsedLinked = Array.from(
+    new Set(
+      linkedInput
+        .split(/[,，\s]+/)
+        .map((s) => s.trim().toUpperCase())
+        .filter((s) => /^(\^[A-Z]{1,10}|[A-Z][A-Z0-9]{0,6}([.-][A-Z0-9]{1,4})?)$/.test(s))
+    )
+  ).slice(0, 10);
 
   const toggleLinkedUs = (usSym: string) => {
     const set = new Set(parsedLinked);
@@ -99,14 +102,15 @@ export function WatchlistModal({
     e.preventDefault();
     setError(null);
 
-    const cleanedSym = symbol.trim().toUpperCase().replace(/\.(TW|TWO)$/i, '');
+    const rawTrimmed = symbol.trim().toUpperCase();
+    const cleanedSym = isTw ? rawTrimmed.replace(/\.(TW|TWO)$/i, '') : rawTrimmed;
     if (!cleanedSym) {
       setError('請輸入股票代號');
       return;
     }
 
     if (isTw) {
-      if (/^[A-Z]{1,6}(\.[A-Z])?$/.test(cleanedSym) || cleanedSym.startsWith('^')) {
+      if (/^(\^[A-Z]{1,10}|[A-Z][A-Z0-9]{0,6}([.-][A-Z0-9]{1,4})?)$/.test(cleanedSym)) {
         setError('此為美股代號格式，請切換至「美股情報追蹤」專區新增，勿混合台美股。');
         return;
       }
@@ -115,11 +119,11 @@ export function WatchlistModal({
         return;
       }
     } else {
-      if (/^[0-9]{4,6}[A-Z]{0,2}$/.test(cleanedSym)) {
+      if (/^[0-9]{4,6}[A-Z]{0,2}(\.(TW|TWO))?$/.test(cleanedSym)) {
         setError('此為台股代號格式，請切換至「台股情報降噪」專區新增，勿混合台美股。');
         return;
       }
-      if (!/^[A-Z^][A-Z0-9.-]{0,11}$/.test(cleanedSym)) {
+      if (!/^(\^[A-Z]{1,10}|[A-Z][A-Z0-9]{0,6}([.-][A-Z0-9]{1,4})?)$/.test(cleanedSym)) {
         setError('美股代號格式不正確（如 NVDA、TSM、AAPL、BRK.B、^SOX）');
         return;
       }
@@ -144,7 +148,8 @@ export function WatchlistModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '儲存追蹤標的失敗');
+      const msg = err instanceof Error ? err.message : '';
+      setError(msg && !msg.startsWith('{') ? msg : '儲存追蹤標的失敗，請確認權限後重試');
     } finally {
       setSaving(false);
     }
@@ -253,6 +258,7 @@ export function WatchlistModal({
                   value={linkedInput}
                   onChange={(e) => setLinkedInput(e.target.value.toUpperCase())}
                   placeholder="以逗號分隔，例如：NVDA, TSM, AAPL"
+                  maxLength={120}
                 />
                 {availableUsSymbols.length > 0 && (
                   <div className="quick-us-chips">

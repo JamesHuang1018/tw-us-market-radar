@@ -5,9 +5,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
 
 concurrency:
   group: cd-production
@@ -17,16 +15,25 @@ jobs:
   deploy:
     name: Deploy Firestore Rules & Cloud Run
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Check GCP deployment configuration
         id: config
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_FIRESTORE_DB: ${{ vars.GCP_FIRESTORE_DB }}
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
         run: |
-          if [ -n "${{ vars.GCP_PROJECT_ID }}" ] && [ -n "${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}" ] && [ -n "${{ vars.GCP_SERVICE_ACCOUNT }}" ]; then
+          if [ -n "$GCP_PROJECT_ID" ] && [ -n "$GCP_FIRESTORE_DB" ] && [ -n "$GCP_WORKLOAD_IDENTITY_PROVIDER" ] && [ -n "$GCP_SERVICE_ACCOUNT" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
@@ -35,44 +42,57 @@ jobs:
 
       - name: Setup Node.js 22
         if: steps.config.outputs.enabled == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: 'npm'
 
-      - name: Install & Build
+      - name: Install, Verify & Build
         if: steps.config.outputs.enabled == 'true'
         run: |
           npm ci
+          node --check server.js
+          npm run typecheck
+          npm run lint
           npm test
           npm run build
 
       - name: Authenticate to Google Cloud via WIF
         if: steps.config.outputs.enabled == 'true'
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
       - name: Set up Cloud SDK
         if: steps.config.outputs.enabled == 'true'
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
 
       - name: Deploy Firestore Security Rules
         if: steps.config.outputs.enabled == 'true'
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_FIRESTORE_DB: ${{ vars.GCP_FIRESTORE_DB }}
         run: |
           gcloud alpha firebase security-rules release \
-            "cloud.firestore/${{ vars.GCP_FIRESTORE_DB }}" \
+            "cloud.firestore/${GCP_FIRESTORE_DB}" \
             --source=firestore.rules \
-            --project="${{ vars.GCP_PROJECT_ID }}" \
+            --project="$GCP_PROJECT_ID" \
             --quiet
 
       - name: Deploy to Cloud Run
         if: steps.config.outputs.enabled == 'true'
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          GCP_SERVICE_NAME: ${{ vars.GCP_SERVICE_NAME }}
         run: |
-          gcloud run deploy "${{ vars.GCP_SERVICE_NAME || 'market-radar' }}" \
+          SERVICE_NAME="${GCP_SERVICE_NAME:-market-radar}"
+          REGION="${GCP_REGION:-asia-south1}"
+          gcloud run deploy "$SERVICE_NAME" \
             --source=. \
-            --region="${{ vars.GCP_REGION || 'asia-south1' }}" \
-            --project="${{ vars.GCP_PROJECT_ID }}" \
+            --region="$REGION" \
+            --project="$GCP_PROJECT_ID" \
+            --max-instances=1 \
             --allow-unauthenticated \
             --quiet
