@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildFallbackDefaults,
   buildPreMarketBrief,
   classifySignal,
   distillAnnouncementText,
   filterWatchlistByMarket,
   normalizeSymbol,
+  resolveTwEtfSector,
+  resolveTwIndustryLabel,
   sanitizeExternalUrl,
+  sanitizeSuggestedDefaults,
+  searchTwCatalog,
+  type TwCatalogEntry,
 } from '../shared/noiseEngine.js';
 
 describe('TW vs US strict market separation', () => {
@@ -38,6 +44,142 @@ describe('TW vs US strict market separation', () => {
     ];
     expect(filterWatchlistByMarket(mixed, 'TW').map((x) => x.symbol)).toEqual(['2330', '2317']);
     expect(filterWatchlistByMarket(mixed, 'US').map((x) => x.symbol)).toEqual(['NVDA']);
+  });
+});
+
+describe('TW catalog keyword search, industry mapping, and ETF classification', () => {
+  const sampleCatalog: TwCatalogEntry[] = [
+    {
+      symbol: '2330',
+      name: '台積電',
+      fullName: '台灣積體電路製造股份有限公司',
+      exchange: 'TWSE',
+      exchangeLabel: '上市',
+      assetType: 'STOCK',
+      sector: '半導體業',
+    },
+    {
+      symbol: '2317',
+      name: '鴻海',
+      fullName: '鴻海精密工業股份有限公司',
+      exchange: 'TWSE',
+      exchangeLabel: '上市',
+      assetType: 'STOCK',
+      sector: '其他電子業',
+    },
+    {
+      symbol: '00878',
+      name: '國泰永續高股息',
+      fullName: '國泰台灣ESG永續高股息ETF基金',
+      exchange: 'TWSE',
+      exchangeLabel: '上市',
+      assetType: 'ETF',
+      sector: '高股息 ETF',
+    },
+    {
+      symbol: '6488',
+      name: '環球晶',
+      fullName: '環球晶圓股份有限公司',
+      exchange: 'TPEx',
+      exchangeLabel: '上櫃',
+      assetType: 'STOCK',
+      sector: '半導體業',
+    },
+    {
+      symbol: '00679B',
+      name: '元大美債20年',
+      fullName: '元大美國政府20年期以上債券ETF',
+      exchange: 'TPEx',
+      exchangeLabel: '上櫃',
+      assetType: 'ETF',
+      sector: '債券 ETF',
+    },
+  ];
+
+  it('maps verified official TW industry codes and ETF types accurately', () => {
+    expect(resolveTwIndustryLabel('24')).toBe('半導體業');
+    expect(resolveTwIndustryLabel('25')).toBe('電腦及週邊設備業');
+    expect(resolveTwIndustryLabel('17')).toBe('金融保險業');
+    expect(resolveTwIndustryLabel('99')).toBe('台股上市櫃');
+
+    expect(
+      resolveTwEtfSector({
+        symbol: '00878',
+        name: '國泰永續高股息',
+        fundType: '國內成分證券指數股票型基金',
+        exchange: 'TWSE',
+      })
+    ).toBe('高股息 ETF');
+    expect(
+      resolveTwEtfSector({ symbol: '00679B', name: '元大美債20年', exchange: 'TPEx' })
+    ).toBe('債券 ETF');
+    expect(resolveTwEtfSector({ symbol: '00631L', name: '元大台灣50正2', exchange: 'TWSE' })).toBe(
+      '槓桿 / 反向 ETF'
+    );
+  });
+
+  it('ranks TW keyword searches cleanly by code, Chinese name, fullName, and sector', () => {
+    expect(searchTwCatalog(sampleCatalog, '2330').results[0]?.symbol).toBe('2330');
+    expect(searchTwCatalog(sampleCatalog, '台積').results[0]?.symbol).toBe('2330');
+    expect(searchTwCatalog(sampleCatalog, '高股息').results[0]?.symbol).toBe('00878');
+    expect(searchTwCatalog(sampleCatalog, '美債').results[0]?.symbol).toBe('00679B');
+
+    const semi = searchTwCatalog(sampleCatalog, '半導體');
+    expect(semi.crossMarketWarning).toBe(false);
+    expect(semi.results.map((r) => r.symbol)).toEqual(['2330', '6488']);
+  });
+
+  it('flags US ticker queries in TW search with crossMarketWarning', () => {
+    const res = searchTwCatalog(sampleCatalog, 'NVDA');
+    expect(res.crossMarketWarning).toBe(true);
+    expect(res.results).toEqual([]);
+  });
+});
+
+describe('AI default suggestions sanitization and deterministic fallback', () => {
+  it('sanitizes AI defaults strictly to firestore.rules bounds and TW-only linkedUsSymbols', () => {
+    const twOut = sanitizeSuggestedDefaults({
+      market: 'TW',
+      thesis: '  追蹤毛利率\n與月營收動能  ',
+      linkedUsSymbols: ['nvda', 'NVDA', '2330', '..', 'tsm', 'AAPL', 'MSFT', 'AMD', 'AVGO', 'META'],
+    });
+    expect(twOut.thesis).toBe('追蹤毛利率 與月營收動能');
+    expect(twOut.linkedUsSymbols).toEqual(['NVDA', 'TSM', 'AAPL', 'MSFT', 'AMD', 'AVGO']);
+
+    const usOut = sanitizeSuggestedDefaults({
+      market: 'US',
+      thesis: '追蹤資料中心成長',
+      linkedUsSymbols: ['NVDA', 'TSM'],
+    });
+    expect(usOut.linkedUsSymbols).toEqual([]);
+  });
+
+  it('builds rich curated and sector-based fallback defaults when Gemini is unavailable', () => {
+    const tsmc = buildFallbackDefaults({
+      market: 'TW',
+      symbol: '2330',
+      name: '台積電',
+      sector: '半導體業',
+    });
+    expect(tsmc.thesis).toContain('CoWoS');
+    expect(tsmc.linkedUsSymbols).toContain('TSM');
+
+    const bondEtf = buildFallbackDefaults({
+      market: 'TW',
+      symbol: '00687B',
+      name: '國泰20年美債',
+      sector: '債券 ETF',
+    });
+    expect(bondEtf.linkedUsSymbols).toEqual(['TLT', '^TNX']);
+
+    const usFallback = buildFallbackDefaults({
+      market: 'US',
+      symbol: 'NVDA',
+      name: 'NVIDIA',
+      sector: 'Semiconductors',
+    });
+    expect(usFallback.thesis).toContain('GPU');
+    expect(usFallback.linkedUsSymbols).toEqual([]);
   });
 });
 

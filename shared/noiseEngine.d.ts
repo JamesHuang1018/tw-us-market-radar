@@ -1,6 +1,61 @@
 export declare const VALID_MARKETS: readonly ['TW', 'US'];
 export declare const TW_SYMBOL_REGEX: RegExp;
 export declare const US_SYMBOL_REGEX: RegExp;
+export declare const TW_INDUSTRY_CODE_MAP: Readonly<Record<string, string>>;
+
+export interface TwCatalogEntry {
+  symbol: string;
+  name: string;
+  fullName?: string;
+  exchange: 'TWSE' | 'TPEx';
+  exchangeLabel: '上市' | '上櫃';
+  assetType: 'STOCK' | 'ETF' | 'TDR' | 'PREF' | 'REIT' | 'ETN';
+  sector: string;
+}
+
+export declare function resolveTwIndustryLabel(rawCode: string): string;
+export declare function resolveTwEtfSector(input: {
+  symbol?: string;
+  name?: string;
+  fundType?: string;
+  exchange?: 'TWSE' | 'TPEx';
+}): string;
+
+export declare function searchTwCatalog(
+  catalog: TwCatalogEntry[],
+  rawQuery: string,
+  limit?: number
+): {
+  results: Array<{
+    symbol: string;
+    name: string;
+    exchange: 'TWSE' | 'TPEx';
+    exchangeLabel: '上市' | '上櫃';
+    assetType: 'STOCK' | 'ETF' | 'TDR' | 'PREF' | 'REIT' | 'ETN';
+    sector: string;
+  }>;
+  crossMarketWarning: boolean;
+};
+
+export declare function sanitizeSuggestedDefaults(input: {
+  market: string;
+  thesis?: string;
+  linkedUsSymbols?: unknown;
+}): {
+  thesis: string;
+  linkedUsSymbols: string[];
+};
+
+export declare function buildFallbackDefaults(input: {
+  market: string;
+  symbol: string;
+  name?: string;
+  sector?: string;
+  monthlyRevenueSummary?: string;
+}): {
+  thesis: string;
+  linkedUsSymbols: string[];
+};
 
 export declare function normalizeSymbol(rawSymbol: string, market: string): string;
 export declare function sanitizeExternalUrl(rawUrl: string): string;

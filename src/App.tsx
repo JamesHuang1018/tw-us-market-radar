@@ -61,6 +61,8 @@ import type {
   MarketCode,
   MorningBrief,
   SignalCategory,
+  SuggestedDefaultsRequest,
+  SuggestedDefaultsResponse,
   WatchlistItem,
 } from './types';
 import { WatchlistModal, type WatchlistFormValues } from './components/WatchlistModal';
@@ -1213,6 +1215,27 @@ export default function App() {
           market={modalMarket}
           initialItem={editingItem}
           availableUsSymbols={usWatchlist.map((u) => u.symbol)}
+          isAuthenticated={Boolean(user)}
+          onRequestSignIn={ensureSignedIn}
+          onSuggestDefaults={async (
+            payload: SuggestedDefaultsRequest,
+            signal?: AbortSignal
+          ): Promise<SuggestedDefaultsResponse | null> => {
+            const currentUser = auth.currentUser;
+            if (!currentUser) return null;
+            const idToken = await currentUser.getIdToken();
+            const res = await fetch('/api/suggest-defaults', {
+              method: 'POST',
+              signal,
+              headers: {
+                Authorization: `Bearer ${idToken}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify(payload),
+            });
+            if (!res.ok) return null;
+            return (await res.json()) as SuggestedDefaultsResponse;
+          }}
           onClose={() => {
             setModalMarket(null);
             setEditingItem(null);
